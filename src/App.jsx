@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import SearchField from '../components/SearchField';
 import SeriesList from '../components/SeriesList';
 import SeriesModal from '../components/SeriesModal';
@@ -7,36 +7,47 @@ import './App.css';
 
 const App = () => {
 
-  const [allSeries, setAllSeries] = useState([]); //Para sacar todas las series de la API
-  const [filteredSeries, setFilteredSeries] = useState([]); //Almacenar series despues de filtrar
+  const [allSeries, setAllSeries] = useState([]);
+  const [filteredSeries, setFilteredSeries] = useState([]);
   const [favorites, setFavorites] = useState([]);
   const [selectedSeries, setSelectedSeries] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [showFavorites, setShowFavorites] = useState(false);
   
-  //Estados para filtrar
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedGenre, setSelectedGenre] = useState('');
-  const [sortBy, setSortBy] = useState('name'); // 'Filtro aplicado
+  const [sortBy, setSortBy] = useState('name');
+
+  const isFirstRender = useRef(true);
 
   //cargar favoritos desde localStorage al iniciar
   useEffect(() => {
     const storedFavorites = localStorage.getItem('tvmazeFavorites');
     if (storedFavorites) {
       try {
-        setFavorites(JSON.parse(storedFavorites));
+        const parsed = JSON.parse(storedFavorites);
+        setFavorites(parsed);
+        console.log('Favoritos cargados:');
       } catch (error) {
-        console.error('Error al cargar favoritos:', error);
+        console.error('Error al cargar favoritos:');
       }
     }
   }, []);
 
-  // Guardar favoritos en localStorage cuando cambien
+  //guardar favoritos en localStorage cuando cambien
   useEffect(() => {
+    // Si es el primer render, NO guardamos Bug que tuve antes
+    if (isFirstRender.current) {
+      isFirstRender.current = false;
+      console.log('Primer render, NO guardar'); // Para debug
+      return;
+    }
+
     localStorage.setItem('tvmazeFavorites', JSON.stringify(favorites));
+    console.log('Favoritos guardados:', favorites.length); // Para debug
   }, [favorites]);
 
-  // Cargar todas las series al iniciar
+  //cargar todas las series al iniciar
   useEffect(() => {
     const fetchAllSeries = async () => {
       setIsLoading(true);
@@ -55,47 +66,43 @@ const App = () => {
     fetchAllSeries();
   }, []);
 
-  // Aplicar filtros y ordenación cada vez que cambien
+  //aplicar filtros y ordenación cada vez que cambien
   useEffect(() => {
     let result = [...allSeries];
 
-    // Filtro por búsqueda de nombre
     if (searchQuery.trim()) {
       result = result.filter(series =>
         series.name.toLowerCase().includes(searchQuery.toLowerCase())
       );
     }
 
-    // Filtro por género
     if (selectedGenre) {
       result = result.filter(series =>
         series.genres && series.genres.includes(selectedGenre)
       );
     }
 
-    // Ordenación
     result.sort((a, b) => {
       switch (sortBy) {
         case 'rating':
           const ratingA = a.rating?.average || 0;
           const ratingB = b.rating?.average || 0;
-          return ratingB - ratingA; // Descendente (mayor primero)
+          return ratingB - ratingA;
         
         case 'premiered':
           const dateA = new Date(a.premiered || '1900-01-01');
           const dateB = new Date(b.premiered || '1900-01-01');
-          return dateB - dateA; // Más recientes primero
+          return dateB - dateA;
         
         case 'name':
         default:
-          return a.name.localeCompare(b.name); // Alfabético
+          return a.name.localeCompare(b.name);
       }
     });
 
     setFilteredSeries(result);
   }, [allSeries, searchQuery, selectedGenre, sortBy]);
 
-  // Obtener lista única de géneros de todas las series
   const getAllGenres = () => {
     const genresSet = new Set();
     allSeries.forEach(series => {
@@ -106,34 +113,31 @@ const App = () => {
     return Array.from(genresSet).sort();
   };
 
-  // Función para mostrar detalles de una serie
   const handleShowDetails = async (series) => {
     try {
-      // Obtener información detallada de la serie
       const response = await fetch(`https://api.tvmaze.com/shows/${series.id}`);
       const detailedSeries = await response.json();
       setSelectedSeries(detailedSeries);
     } catch (error) {
       console.error('Error al obtener detalles:', error);
-      // Si falla, mostrar la info que ya tenemos
       setSelectedSeries(series);
     }
   };
 
-  // Función para añadir/quitar de favoritos
   const handleToggleFavorite = (series) => {
     setFavorites(prevFavorites => {
       const isFavorite = prevFavorites.some(fav => fav.id === series.id);
       
       if (isFavorite) {
+        console.log('Quitando:', series.name); // Para debug
         return prevFavorites.filter(fav => fav.id !== series.id);
       } else {
+        console.log('Añadiendo:', series.name); // Para debug
         return [...prevFavorites, series];
       }
     });
   };
 
-  // Función para cerrar el modal
   const handleCloseModal = () => {
     setSelectedSeries(null);
   };
@@ -142,17 +146,15 @@ const App = () => {
     return favorites.some(fav => fav.id === seriesId);
   };
 
-  // Determinar qué series mostrar
   const seriesToDisplay = showFavorites ? favorites : filteredSeries;
 
   return (
     <div className="app">
       <header className="app-header">
-        <h1 className="app-title">🎬 TVMaze Series Finder</h1>
+        <h1 className="app-title">El amazon prime de Santi</h1>
         <p className="app-subtitle">Descubre y guarda tus series favoritas</p>
       </header>
 
-      {/* Búsqueda y filtros */}
       {!showFavorites && (
         <>
           <SearchField 
@@ -172,7 +174,6 @@ const App = () => {
         </>
       )}
 
-      {/* Botón para mostrar favoritos */}
       {favorites.length > 0 && (
         <div className="favorites-toggle">
           <button 
@@ -201,7 +202,6 @@ const App = () => {
         )}
       </main>
 
-      {/* Modal de detalles */}
       {selectedSeries && (
         <SeriesModal
           series={selectedSeries}
